@@ -74,6 +74,7 @@ var _ C.Tunnel = Tunnel
 var _ P.Tunnel = Tunnel
 
 func (t tunnel) HandleTCPConn(conn net.Conn, metadata *C.Metadata) {
+	metadata.SetAcceptedAt(time.Now())
 	connCtx := icontext.NewConnContext(conn, metadata)
 	handleTCPConn(connCtx)
 }
@@ -94,6 +95,7 @@ func initUDP() {
 
 func (t tunnel) HandleUDPPacket(packet C.UDPPacket, metadata *C.Metadata) {
 	udpInit.Do(initUDP)
+	metadata.SetAcceptedAt(time.Now())
 
 	packetAdapter := C.NewPacketAdapter(packet, metadata)
 	key := packetAdapter.Key()
@@ -307,6 +309,11 @@ func preHandleMetadata(metadata *C.Metadata) error {
 }
 
 func resolveMetadata(metadata *C.Metadata) (proxy C.Proxy, rule C.Rule, err error) {
+	resolveStart := time.Now()
+	defer func() {
+		metadata.SetResolveMetadataDuration(time.Since(resolveStart))
+	}()
+
 	if metadata.SpecialProxy != "" {
 		var exist bool
 		proxy, exist = proxies[metadata.SpecialProxy]
@@ -330,7 +337,7 @@ func resolveMetadata(metadata *C.Metadata) (proxy C.Proxy, rule C.Rule, err erro
 			if !resolved && metadata.Host != "" && !metadata.Resolved() {
 				ctx, cancel := context.WithTimeout(context.Background(), resolver.DefaultDNSTimeout)
 				defer cancel()
-				ip, err := resolver.ResolveIP(ctx, metadata.Host)
+				ip, err := resolver.ResolveIPAndTrace(ctx, metadata.Host, metadata)
 				if err != nil {
 					log.Debugln("[DNS] resolve %s error: %s", metadata.Host, err.Error())
 				} else {
@@ -343,6 +350,10 @@ func resolveMetadata(metadata *C.Metadata) (proxy C.Proxy, rule C.Rule, err erro
 		FindProcess: func() {
 			if attemptProcessLookup {
 				attemptProcessLookup = false
+				processLookupStart := time.Now()
+				defer func() {
+					metadata.SetProcessLookupDuration(time.Since(processLookupStart))
+				}()
 				if !features.CMFA {
 					// normal check for process
 					uid, path, err := process.FindProcessName(metadata.NetWork.String(), metadata.SrcIP, int(metadata.SrcPort))
@@ -447,7 +458,7 @@ func handleUDPConn(packet C.PacketAdapter) {
 			ctx, cancel := context.WithTimeout(context.Background(), C.DefaultUDPTimeout)
 			defer cancel()
 			rawPc, err := retry(ctx, func(ctx context.Context) (C.PacketConn, error) {
-				return proxy.ListenPacketContext(ctx, dialMetadata)
+				return C.ListenPacketContextWithTrace(ctx, proxy, dialMetadata)
 			}, func(err error) {
 				logMetadataErr(metadata, rule, proxy, err)
 			})
@@ -554,7 +565,7 @@ func handleTCPConn(connCtx C.ConnContext) {
 	ctx, cancel := context.WithTimeout(context.Background(), C.DefaultTCPTimeout)
 	defer cancel()
 	remoteConn, err := retry(ctx, func(ctx context.Context) (remoteConn C.Conn, err error) {
-		remoteConn, err = proxy.DialContext(ctx, dialMetadata)
+		remoteConn, err = C.DialContextWithTrace(ctx, proxy, dialMetadata)
 		if err != nil {
 			return
 		}

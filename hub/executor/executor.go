@@ -61,6 +61,10 @@ func readConfig(path string) ([]byte, error) {
 	return data, err
 }
 
+func ReadConfig(path string) ([]byte, error) {
+	return readConfig(path)
+}
+
 // Parse config with default config path
 func Parse() (*config.Config, error) {
 	return ParseWithPath(C.Path.Config())

@@ -1,7 +1,9 @@
 package route
 
 import (
+	"io"
 	"net/netip"
+	"os"
 	"path/filepath"
 
 	"github.com/metacubex/mihomo/adapter/inbound"
@@ -25,8 +27,10 @@ import (
 func configRouter() http.Handler {
 	r := chi.NewRouter()
 	r.Get("/", getConfigs)
+	r.Get("/raw", getRawConfigs)
 	if !embedMode { // disallow update/patch configs in embed mode
 		r.Put("/", updateConfigs)
+		r.Put("/raw", updateRawConfigs)
 		r.Post("/geo", updateGeoDatabases)
 		r.Patch("/", patchConfigs)
 	}
@@ -125,6 +129,18 @@ type tuicServerSchema struct {
 func getConfigs(w http.ResponseWriter, r *http.Request) {
 	general := executor.GetGeneral()
 	render.JSON(w, r, general)
+}
+
+func getRawConfigs(w http.ResponseWriter, r *http.Request) {
+	buf, err := executor.ReadConfig(C.Path.Config())
+	if err != nil {
+		render.Status(r, http.StatusInternalServerError)
+		render.JSON(w, r, newError(err.Error()))
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, _ = w.Write(buf)
 }
 
 func pointerOrDefault[T any](p *T, def T) T {
@@ -421,6 +437,68 @@ func updateConfigs(w http.ResponseWriter, r *http.Request) {
 
 	executor.ApplyConfig(cfg, force)
 	render.NoContent(w, r)
+}
+
+func updateRawConfigs(w http.ResponseWriter, r *http.Request) {
+	buf, err := io.ReadAll(r.Body)
+	if err != nil {
+		render.Status(r, http.StatusBadRequest)
+		render.JSON(w, r, newError(err.Error()))
+		return
+	}
+	if len(buf) == 0 {
+		render.Status(r, http.StatusBadRequest)
+		render.JSON(w, r, newError("payload is empty"))
+		return
+	}
+
+	cfg, err := executor.ParseWithBytes(buf)
+	if err != nil {
+		render.Status(r, http.StatusBadRequest)
+		render.JSON(w, r, newError(err.Error()))
+		return
+	}
+
+	if err = writeRawConfig(C.Path.Config(), buf); err != nil {
+		render.Status(r, http.StatusInternalServerError)
+		render.JSON(w, r, newError(err.Error()))
+		return
+	}
+
+	executor.ApplyConfig(cfg, r.URL.Query().Get("force") == "true")
+	render.NoContent(w, r)
+}
+
+func writeRawConfig(path string, buf []byte) error {
+	mode := os.FileMode(0o644)
+	if stat, err := os.Stat(path); err == nil {
+		mode = stat.Mode().Perm()
+	}
+
+	dir := filepath.Dir(path)
+	file, err := os.CreateTemp(dir, ".mihomo-config-*.yaml")
+	if err != nil {
+		return err
+	}
+	tempPath := file.Name()
+	defer func() {
+		_ = file.Close()
+		_ = os.Remove(tempPath)
+	}()
+
+	if _, err = file.Write(buf); err != nil {
+		return err
+	}
+	if err = file.Chmod(mode); err != nil {
+		return err
+	}
+	if err = file.Close(); err != nil {
+		return err
+	}
+	if err = os.Rename(tempPath, path); err != nil {
+		return err
+	}
+	return nil
 }
 
 func updateGeoDatabases(w http.ResponseWriter, r *http.Request) {

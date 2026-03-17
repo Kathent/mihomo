@@ -128,10 +128,9 @@ func (h *ListenerHandler) NewConnection(ctx context.Context, conn net.Conn, meta
 		conn = N.NewDeadlineConn(conn) // conn from sing should check NeedAdditionalReadDeadline
 	}
 
-	cMetadata := &C.Metadata{
-		NetWork: C.TCP,
-		Type:    h.Type,
-	}
+	cMetadata := C.NewMetadata()
+	cMetadata.NetWork = C.TCP
+	cMetadata.Type = h.Type
 	if metadata.Source.IsIP() && metadata.Source.Fqdn == "" {
 		cMetadata.RawSrcAddr = metadata.Source.Unwrap().TCPAddr()
 	}
@@ -224,10 +223,9 @@ func (h *ListenerHandler) NewPacket(ctx context.Context, key netip.AddrPort, buf
 }
 
 func (h *ListenerHandler) handlePacket(ctx context.Context, cPacket *packet, source M.Socksaddr, destination M.Socksaddr) {
-	cMetadata := &C.Metadata{
-		NetWork: C.UDP,
-		Type:    h.Type,
-	}
+	cMetadata := C.NewMetadata()
+	cMetadata.NetWork = C.UDP
+	cMetadata.Type = h.Type
 	if source.IsIP() && source.Fqdn == "" {
 		cMetadata.RawSrcAddr = source.Unwrap().UDPAddr()
 	}

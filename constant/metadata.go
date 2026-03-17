@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/netip"
 	"strconv"
+	"time"
 )
 
 // SOCKS address types as defined in RFC 1928 section 5.
@@ -171,6 +172,22 @@ func (t Type) MarshalJSON() ([]byte, error) {
 	return json.Marshal(t.String())
 }
 
+type Duration time.Duration
+
+func (d Duration) MarshalJSON() ([]byte, error) {
+	return json.Marshal(time.Duration(d).String())
+}
+
+func (d Duration) IsZero() bool {
+	return time.Duration(d) == 0
+}
+
+func NewMetadata() *Metadata {
+	metadata := &Metadata{}
+	metadata.SetAcceptedAt(time.Now())
+	return metadata
+}
+
 // Metadata is used to store connection address
 type Metadata struct {
 	NetWork      NetWork    `json:"network"`
@@ -196,11 +213,54 @@ type Metadata struct {
 	SpecialRules string     `json:"specialRules"`
 	RemoteDst    string     `json:"remoteDestination"`
 	DSCP         uint8      `json:"dscp"`
+	AcceptedAt   time.Time  `json:"acceptedAt"`
+
+	ResolveMetadataDuration   Duration `json:"resolveMetadataDuration"`
+	DNSResolveDuration        Duration `json:"dnsResolveDuration"`
+	ProcessLookupDuration     Duration `json:"processLookupDuration"`
+	ProxyDialDuration         Duration `json:"proxyDialDuration"`
+	ProxyListenPacketDuration Duration `json:"proxyListenPacketDuration"`
 
 	RawSrcAddr net.Addr `json:"-"`
 	RawDstAddr net.Addr `json:"-"`
 	// Only domain rule
 	SniffHost string `json:"sniffHost"`
+}
+
+func (m *Metadata) SetAcceptedAt(t time.Time) {
+	if m != nil && m.AcceptedAt.IsZero() {
+		m.AcceptedAt = t
+	}
+}
+
+func (m *Metadata) SetResolveMetadataDuration(d time.Duration) {
+	if m != nil {
+		m.ResolveMetadataDuration = Duration(d)
+	}
+}
+
+func (m *Metadata) AddDNSResolveDuration(d time.Duration) {
+	if m != nil {
+		m.DNSResolveDuration += Duration(d)
+	}
+}
+
+func (m *Metadata) SetProcessLookupDuration(d time.Duration) {
+	if m != nil {
+		m.ProcessLookupDuration = Duration(d)
+	}
+}
+
+func (m *Metadata) AddProxyDialDuration(d time.Duration) {
+	if m != nil {
+		m.ProxyDialDuration += Duration(d)
+	}
+}
+
+func (m *Metadata) AddProxyListenPacketDuration(d time.Duration) {
+	if m != nil {
+		m.ProxyListenPacketDuration += Duration(d)
+	}
 }
 
 func (m *Metadata) RemoteAddress() string {
