@@ -25,7 +25,7 @@ func HandleTcp(tunnel C.Tunnel, address string, proxy string) (conn net.Conn, er
 	// executor Parsed
 	conn1, conn2 := N.Pipe()
 
-	metadata := &C.Metadata{}
+	metadata := C.NewMetadata()
 	metadata.NetWork = C.TCP
 	metadata.Type = C.INNER
 	metadata.DNSMode = C.DNSNormal

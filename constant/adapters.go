@@ -165,6 +165,20 @@ type Proxy interface {
 	URLTest(ctx context.Context, url string, expectedStatus utils.IntRanges[uint16]) (uint16, error)
 }
 
+func DialContextWithTrace(ctx context.Context, proxy ProxyAdapter, metadata *Metadata) (Conn, error) {
+	start := time.Now()
+	conn, err := proxy.DialContext(ctx, metadata)
+	metadata.AddProxyDialDuration(time.Since(start))
+	return conn, err
+}
+
+func ListenPacketContextWithTrace(ctx context.Context, proxy ProxyAdapter, metadata *Metadata) (PacketConn, error) {
+	start := time.Now()
+	packetConn, err := proxy.ListenPacketContext(ctx, metadata)
+	metadata.AddProxyListenPacketDuration(time.Since(start))
+	return packetConn, err
+}
+
 // AdapterType is enum of adapter type
 type AdapterType int
 

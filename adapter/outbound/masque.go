@@ -375,7 +375,7 @@ func (w *Masque) ResolveUDP(ctx context.Context, metadata *C.Metadata) error {
 		if w.resolver != nil {
 			r = w.resolver
 		}
-		ip, err := resolver.ResolveIPWithResolver(ctx, metadata.Host, r)
+		ip, err := resolver.ResolveIPWithResolverAndTrace(ctx, metadata.Host, r, metadata)
 		if err != nil {
 			return fmt.Errorf("can't resolve ip: %w", err)
 		}

@@ -33,10 +33,9 @@ func (d *DNSDialer) DialContext(ctx context.Context, network, addr string) (net.
 	proxyAdapter := d.proxyAdapter
 	var opts []dialer.Option
 	var rule C.Rule
-	metadata := &C.Metadata{
-		NetWork: C.TCP,
-		Type:    C.INNER,
-	}
+	metadata := C.NewMetadata()
+	metadata.NetWork = C.TCP
+	metadata.Type = C.INNER
 	err := metadata.SetRemoteAddress(addr) // tcp can resolve host by remote
 	if err != nil {
 		return nil, err
@@ -45,7 +44,7 @@ func (d *DNSDialer) DialContext(ctx context.Context, network, addr string) (net.
 		metadata.NetWork = C.UDP
 		if !metadata.Resolved() {
 			// udp must resolve host first
-			dstIP, err := resolver.ResolveIPWithResolver(ctx, metadata.Host, r)
+			dstIP, err := resolver.ResolveIPWithResolverAndTrace(ctx, metadata.Host, r, metadata)
 			if err != nil {
 				return nil, err
 			}
@@ -57,7 +56,7 @@ func (d *DNSDialer) DialContext(ctx context.Context, network, addr string) (net.
 		if proxyName == DnsRespectRules {
 			if !metadata.Resolved() {
 				// resolve here before resolveMetadata to avoid its inner resolver.ResolveIP
-				dstIP, err := resolver.ResolveIPWithResolver(ctx, metadata.Host, r)
+				dstIP, err := resolver.ResolveIPWithResolverAndTrace(ctx, metadata.Host, r, metadata)
 				if err != nil {
 					return nil, err
 				}
@@ -86,7 +85,7 @@ func (d *DNSDialer) DialContext(ctx context.Context, network, addr string) (net.
 
 		if proxyAdapter.IsL3Protocol(metadata) { // L3 proxy should resolve domain before to avoid loopback
 			if !metadata.Resolved() {
-				dstIP, err := resolver.ResolveIPWithResolver(ctx, metadata.Host, r)
+				dstIP, err := resolver.ResolveIPWithResolverAndTrace(ctx, metadata.Host, r, metadata)
 				if err != nil {
 					return nil, err
 				}
@@ -95,7 +94,7 @@ func (d *DNSDialer) DialContext(ctx context.Context, network, addr string) (net.
 			metadata.Host = "" // clear host to avoid double resolve in proxy
 		}
 
-		conn, err := proxyAdapter.DialContext(ctx, metadata)
+		conn, err := C.DialContextWithTrace(ctx, proxyAdapter, metadata)
 		if err != nil {
 			logMetadataErr(metadata, rule, proxyAdapter, err)
 			return nil, err
@@ -114,7 +113,7 @@ func (d *DNSDialer) DialContext(ctx context.Context, network, addr string) (net.
 			return nil, fmt.Errorf("proxy adapter [%s] UDP is not supported", proxyAdapter)
 		}
 
-		packetConn, err := proxyAdapter.ListenPacketContext(ctx, metadata)
+		packetConn, err := C.ListenPacketContextWithTrace(ctx, proxyAdapter, metadata)
 		if err != nil {
 			logMetadataErr(metadata, rule, proxyAdapter, err)
 			return nil, err
@@ -133,17 +132,16 @@ func (d *DNSDialer) ListenPacket(ctx context.Context, network, addr string) (net
 	proxyAdapter := d.proxyAdapter
 	proxyName := d.proxyName
 	var opts []dialer.Option
-	metadata := &C.Metadata{
-		NetWork: C.UDP,
-		Type:    C.INNER,
-	}
+	metadata := C.NewMetadata()
+	metadata.NetWork = C.UDP
+	metadata.Type = C.INNER
 	err := metadata.SetRemoteAddress(addr)
 	if err != nil {
 		return nil, err
 	}
 	if !metadata.Resolved() {
 		// udp must resolve host first
-		dstIP, err := resolver.ResolveIPWithResolver(ctx, metadata.Host, r)
+		dstIP, err := resolver.ResolveIPWithResolverAndTrace(ctx, metadata.Host, r, metadata)
 		if err != nil {
 			return nil, err
 		}
@@ -176,7 +174,7 @@ func (d *DNSDialer) ListenPacket(ctx context.Context, network, addr string) (net
 		return nil, fmt.Errorf("proxy adapter [%s] UDP is not supported", proxyAdapter)
 	}
 
-	packetConn, err := proxyAdapter.ListenPacketContext(ctx, metadata)
+	packetConn, err := C.ListenPacketContextWithTrace(ctx, proxyAdapter, metadata)
 	if err != nil {
 		logMetadataErr(metadata, rule, proxyAdapter, err)
 		return nil, err

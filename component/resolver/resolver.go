@@ -55,6 +55,10 @@ type Resolver interface {
 	ResetConnection()
 }
 
+type DNSResolveDurationRecorder interface {
+	AddDNSResolveDuration(time.Duration)
+}
+
 // LookupIPv4WithResolver same as LookupIPv4, but with a resolver
 func LookupIPv4WithResolver(ctx context.Context, host string, r Resolver) ([]netip.Addr, error) {
 	if node, ok := DefaultHosts.Search(host, false); ok {
@@ -194,9 +198,22 @@ func ResolveIPWithResolver(ctx context.Context, host string, r Resolver) (netip.
 	return ipv6s[randv2.IntN(len(ipv6s))], nil
 }
 
+func ResolveIPWithResolverAndTrace(ctx context.Context, host string, r Resolver, recorder DNSResolveDurationRecorder) (netip.Addr, error) {
+	start := time.Now()
+	ip, err := ResolveIPWithResolver(ctx, host, r)
+	if recorder != nil {
+		recorder.AddDNSResolveDuration(time.Since(start))
+	}
+	return ip, err
+}
+
 // ResolveIP with a host, return ip and priority return TypeA
 func ResolveIP(ctx context.Context, host string) (netip.Addr, error) {
 	return ResolveIPWithResolver(ctx, host, DefaultResolver)
+}
+
+func ResolveIPAndTrace(ctx context.Context, host string, recorder DNSResolveDurationRecorder) (netip.Addr, error) {
+	return ResolveIPWithResolverAndTrace(ctx, host, DefaultResolver, recorder)
 }
 
 // ResolveIPPrefer6WithResolver same as ResolveIP, but with a resolver

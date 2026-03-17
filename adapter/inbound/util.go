@@ -12,7 +12,7 @@ import (
 )
 
 func parseSocksAddr(target socks5.Addr) *C.Metadata {
-	metadata := &C.Metadata{}
+	metadata := C.NewMetadata()
 
 	switch target[0] {
 	case socks5.AtypDomainName:
@@ -41,7 +41,7 @@ func parseHTTPAddr(request *http.Request) *C.Metadata {
 	// trim FQDN (#737)
 	host = strings.TrimRight(host, ".")
 
-	metadata := &C.Metadata{}
+	metadata := C.NewMetadata()
 	_ = metadata.SetRemoteAddress(net.JoinHostPort(host, port))
 	return metadata
 }

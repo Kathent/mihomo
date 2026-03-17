@@ -33,11 +33,10 @@ func Handle(conn net.Conn, tunnel C.Tunnel, request *mierumodel.Request, additio
 	// Handle the connection with tunnel.
 	switch request.Command {
 	case mieruconstant.Socks5ConnectCmd: // TCP
-		metadata := &C.Metadata{
-			NetWork: C.TCP,
-			Type:    C.MIERU,
-			DstPort: uint16(request.DstAddr.Port),
-		}
+		metadata := C.NewMetadata()
+		metadata.NetWork = C.TCP
+		metadata.Type = C.MIERU
+		metadata.DstPort = uint16(request.DstAddr.Port)
 		if request.DstAddr.FQDN != "" {
 			metadata.Host = request.DstAddr.FQDN
 		} else if request.DstAddr.IP != nil {
